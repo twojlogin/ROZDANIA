@@ -4,11 +4,12 @@ Zbiera **rozdania (giveaway) i darmowe pakiety** z kilku źródeł i — co jest
 istotne — **weryfikuje**, czy oferta naprawdę jest darmowa. Osobno: zbieranie
 to jedno zadanie, sprawdzanie drugie, więc są dwa osobne programy.
 
-| Stan na 6 października 2026 | |
+| Stan (przykład z lokalnej bazy, zmienia się po pobraniu) | |
 |---|---|
-| paczek w bazie | **624** (39 520 GB) |
-| darmowych ofert | **49** |
-| kontrola danych (`sprawdz.py`) | **10/10** |
+| gier (metadane) | **513** |
+| paczek w bazie | **1164** (ok. 29 521 GB łącznie, metadane) |
+| darmowych ofert | **89** |
+| kontrola danych | `./sprawdz.sh` / `./sprawdz.sh --bez-http` (wynik zależy od bazy) |
 | zależności zewnętrzne | **zero** — standardowa biblioteka |
 
 ## Uruchomienie
