@@ -25,6 +25,19 @@ from pathlib import Path
 import baza
 import zrodla
 
+
+class _BezpiecznyRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        try:
+            zrodla.bezpieczny_url_http(newurl)
+        except Exception:
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_BezpiecznyRedirect)
+
+
 KATALOG = Path(__file__).resolve().parent
 CACHE = KATALOG / "dane" / "cache"
 CACHE.mkdir(parents=True, exist_ok=True)
@@ -48,6 +61,11 @@ def pobierz_json(url, klucz_cache=None, przerwa=PRZERWA, proby=3):
     """Zwraca (dane, z_cache). Blad -> (None, False) i wypis na stderr.
     Ponawia proby przy 429/503/timeout z backoffem (2s, 4s, 8s)."""
     global _REQUESTS
+    try:
+        url = zrodla.bezpieczny_url_http(url)
+    except Exception as e:
+        print(f"  ! zablokowany URL: {e}", file=sys.stderr)
+        return None, False
     plik = CACHE / f"{klucz_cache}.json" if klucz_cache else None
     if plik and plik.exists():
         wiek = datetime.now(timezone.utc) - datetime.fromtimestamp(
@@ -72,8 +90,9 @@ def pobierz_json(url, klucz_cache=None, przerwa=PRZERWA, proby=3):
 
         req = urllib.request.Request(url, headers={"User-Agent": _ua()})
         try:
-            with urllib.request.urlopen(req, timeout=45) as r:
-                dane = json.loads(r.read().decode("utf-8", "replace"))
+            with _OPENER.open(req, timeout=45) as r:
+                zrodla.bezpieczny_url_http(r.geturl())
+                dane = json.loads(r.read(5_000_000).decode("utf-8", "replace"))
             _REQUESTS += 1
             if plik:
                 try:

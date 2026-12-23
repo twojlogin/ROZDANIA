@@ -15,6 +15,7 @@ to jedno zadanie, sprawdzanie drugie, więc są dwa osobne programy.
 ## Uruchomienie
 
 ```bash
+./setup.sh        # sprawdza Pythona, stdlib, kompiluje pliki, tworzy dane/cache
 ./pobierz.sh      # domyślnie: pojedyncze gry (metadane) + darmowe oferty
 ./pobierz.sh --platformy nes,snes,ps1,ps2,n64  # gry z wybranych platform
 ./pobierz.sh --pakiety  # duże paczki/archiwa ROM-ów (ostrożnie, dużo śmieci/ryzyka)
@@ -25,14 +26,16 @@ to jedno zadanie, sprawdzanie drugie, więc są dwa osobne programy.
 python3 eksportuj.py  # eksport katalogu do Markdown (awesome-retro)
 ```
 
-Wszystkie skrypty uruchamiają własny `python3` i korzystają wyłącznie ze
-standardowej biblioteki.
+Wymagania: **Python >= 3.10**. Brak zależności zewnętrznych (stdlib only, bez pip/venv).
+Szybkie sprawdzenie środowiska: `./setup.sh`.
 
 ## Bezpieczeństwo (ważne)
 
 - **Tylko metadane/linki.** ROZDANIA nie pobiera ROM-ów, archiwów ani plików wykonywalnych.
 - **Archive.org jest niezaufane.** Paczki mogą zawierać uszkodzone pliki, śmieci, nielegalne treści w Twojej jurysdykcji albo **złośliwe oprogramowanie**. To dotyczy też „normalnie wyglądających” paczek.
 - **Nic nie uruchamiaj automatycznie.** Przed użyciem: weryfikuj hash/źródło, sprawdzaj formaty, skanuj w izolacji/sandboxie, używaj osobnego środowiska.
+- **Serwer tylko lokalnie.** UI działa na `127.0.0.1` (nie wystawiaj publicznie).
+- **Ochrona przed SSRF/prywatnymi adresami.** Skrypty HTTP blokują `localhost`, adresy prywatne/loopback/link-local, `file://` i podejrzane redirecty.
 - **Brak gwarancji.** Wpis w katalogu nie oznacza, że coś jest bezpieczne, kompletne, legalne do pobrania/użycia ani warte uwagi.
 
 ## Katalog retro (awesome-retro)

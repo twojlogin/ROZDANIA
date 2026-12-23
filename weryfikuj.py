@@ -32,6 +32,15 @@ import sys
 import time
 import urllib.error
 import urllib.request
+
+class _BezpiecznyRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        try:
+            zrodla.bezpieczny_url_http(newurl)
+        except Exception:
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -67,13 +76,21 @@ def _ua():
 
 def pobierz_strone(adres, timeout=25):
     """Zwraca (tekst|None, info). info ma kod HTTP i dlugosc - do dziennika."""
+    try:
+        adres = zrodla.bezpieczny_url_http(adres)
+    except Exception as e:
+        return None, f"zablokowany URL: {e}"
     req = urllib.request.Request(adres, headers={
         "User-Agent": _ua(),
         "Accept": "text/html,application/xhtml+xml",
         "Accept-Language": "pl-PL,pl;q=0.9,en;q=0.8",
     })
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        opener = urllib.request.build_opener(_BezpiecznyRedirect)
+        with opener.open(req, timeout=timeout) as r:
+            final = zrodla.bezpieczny_url_http(r.geturl())
+            if not final:
+                return None, "zablokowany redirect"
             surowe = r.read(900_000)
             kod = r.status
     except urllib.error.HTTPError as e:

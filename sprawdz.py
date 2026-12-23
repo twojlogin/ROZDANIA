@@ -27,6 +27,19 @@ from pathlib import Path
 import baza
 import zrodla
 
+
+class _BezpiecznyRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        try:
+            zrodla.bezpieczny_url_http(newurl, dozwolone_domeny=("archive.org",))
+        except Exception:
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_BezpiecznyRedirect)
+
+
 KATALOG = Path(__file__).resolve().parent
 zaliczone, odpadly = [], []
 
@@ -63,9 +76,10 @@ def url_echo_naprawde_istnieja(con, ile=6):
     zle = []
     for r in rows:
         try:
-            req = urllib.request.Request(
-                r["opis"], headers={"User-Agent": _ua()})
-            with urllib.request.urlopen(req, timeout=25) as resp:
+            url = zrodla.bezpieczny_url_http(r["opis"], dozwolone_domeny=("archive.org",))
+            req = urllib.request.Request(url, headers={"User-Agent": _ua()})
+            with _OPENER.open(req, timeout=25) as resp:
+                zrodla.bezpieczny_url_http(resp.geturl(), dozwolone_domeny=("archive.org",))
                 kod = resp.status
         except urllib.error.HTTPError as e:
             kod = e.code

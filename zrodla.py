@@ -8,6 +8,8 @@ UWAGA: to jest lista zrodel, nie biblioteka gier. Co zrodlo realnie
 oddaje, jest opisane w jego slowniku "co_daje" - nie obiecujemy
 wiecej niz archiwum oddaje.
 """
+import ipaddress
+import socket
 import urllib.parse
 
 # ---------------------------------------------------------------- platformy
@@ -295,6 +297,44 @@ def url_szukaj_archiwum(q):
 
 def url_opis(ident):
     return ARCHIWUM["opisy"].format(ident=ident)
+
+def bezpieczny_url_http(url: str, dozwolone_domeny: tuple[str, ...] | None = None) -> str:
+    """Zwraca URL tylko gdy jest bezpieczny do pobrania przez klienta HTTP.
+    Blokuje: nie-http(s), localhost, prywatne/loopback/link-local IP.
+    Jeśli podano dozwolone_domeny, host musi się kończyć jedną z nich."""
+    u = (url or "").strip()
+    if not u:
+        raise ValueError("pusty URL")
+    p = urllib.parse.urlparse(u)
+    if p.scheme not in ("http", "https"):
+        raise ValueError("niedozwolony schemat URL")
+    if not p.hostname:
+        raise ValueError("brak hosta")
+    host = p.hostname.lower().rstrip('.')
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".local"):
+        raise ValueError("niedozwolony host")
+    if dozwolone_domeny and not any(host == d or host.endswith("." + d) for d in dozwolone_domeny):
+        raise ValueError("host poza dozwoloną listą")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None:
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+            raise ValueError("niedozwolony adres IP")
+        return p.geturl()
+    port = p.port or (443 if p.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except socket.gaierror as e:
+        raise ValueError(f"nie mozna rozwiazac hosta: {e}")
+    for info in infos:
+        addr = info[4][0]
+        ip = ipaddress.ip_address(addr)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+            raise ValueError("host wskazuje na adres lokalny/prywatny")
+    return p.geturl()
+
 
 
 # ---------------------------------------------------------------- klasyfikacja

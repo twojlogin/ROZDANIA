@@ -1,0 +1,5 @@
+# ROZDANIA nie ma zewnetrznych zaleznosci Pythona.
+# Wymagany jest tylko Python >= 3.10 (stdlib).
+#
+# Opcjonalnie (sprawdzenie srodowiska):
+#   ./setup.sh
