@@ -23,6 +23,8 @@ to jedno zadanie, sprawdzanie drugie, więc są dwa osobne programy.
 ./sprawdz.sh --bez-http  # te same kontrole lokalne, bez ruchu sieciowego
 ./weryfikuj.sh    # otwiera stronę każdej oferty i czyta — wolne, osobno
 ./start.sh        # serwer do podglądania
+./status.sh       # sprawdza czy serwer działa
+./stop.sh         # zatrzymuje serwer
 python3 eksportuj.py  # eksport katalogu do Markdown (awesome-retro)
 ```
 
