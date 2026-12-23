@@ -12,7 +12,7 @@ CO ROBI - po kolei, bez zgadywania:
   4. jezeli cena wygrywa - stan = 'platne'
      jezeli darmowy pobieranie wygrywa - stan = 'darmowe'
      jesli strona jest zpaywall/login i nie wiem - 'nie_wiem'
-  5. jak nie da sie pobrac strony - stan zostaje, dostajesz 'blad_pobrania'
+  5. jak nie da sie pobrac strony - wpis zostaje jako 'nie_wiem' (z logiem w konsoli)
 
 Ostateczny werdykt to zawsze tresc strony, nie nazwa zrodla.
 GamerPower nazywa cos "giveaway" takze wtedy, gdy to klucz do skina -

@@ -17,7 +17,8 @@ to jedno zadanie, sprawdzanie drugie, więc są dwa osobne programy.
 ./pobierz.sh      # domyślnie: pojedyncze gry (metadane) + darmowe oferty
 ./pobierz.sh --platformy nes,snes,ps1,ps2,n64  # gry z wybranych platform
 ./pobierz.sh --pakiety  # duże paczki/archiwa ROM-ów (ostrożnie, dużo śmieci/ryzyka)
-./sprawdz.sh      # 10 kontroli na danych: duplikaty, puste tytuły, śmieci
+./sprawdz.sh      # kontrole na danych (w tym kilka żywych URL-i archive.org)
+./sprawdz.sh --bez-http  # te same kontrole lokalne, bez ruchu sieciowego
 ./weryfikuj.sh    # otwiera stronę każdej oferty i czyta — wolne, osobno
 ./start.sh        # serwer do podglądania
 python3 eksportuj.py  # eksport katalogu do Markdown (awesome-retro)
@@ -47,9 +48,11 @@ rekomendacja pobierania.
 
 ## Uczciwie o tym, co to potwierdza
 
-`sprawdz.sh` zalicza **10/10**, ale to znaczy „sprawdzone na danych", nie
-„na pewno działa". Weryfikacja ceny wymaga otwarcia każdej strony sklepu —
-dlatego `weryfikuj.sh` jest osobnym, wolnym krokiem, a nie częścią pobierania.
+`sprawdz.sh` sprawdza dane lokalnie i (domyślnie) robi też kilka żywych HTTP-checków URL-i.
+Użyj `./sprawdz.sh --bez-http`, gdy chcesz pełnego checka bez ruchu sieciowego.
+Wynik „zaliczone” znaczy „sprawdzone na danych", nie „na pewno działa”.
+Weryfikacja ceny wymaga otwarcia każdej strony sklepu — dlatego `weryfikuj.sh`
+jest osobnym, wolnym krokiem, a nie częścią pobierania.
 
 Nie ma tu testów jednostkowych. I to jest świadome, z komentarzem w kodzie
 (`sprawdz.py`):
@@ -60,9 +63,9 @@ Nie ma tu testów jednostkowych. I to jest świadome, z komentarzem w kodzie
 ## Limity pobierania (świadome, nie opcjonalne)
 
 - **cache 24 h** — inaczej każde uruchomienie odpytuje archiwum od nowa
-- **1,2 s przerwy** między zapytaniami (konfigurowalne: `--przerwa 2.0`, min 1.0s)
+- **2,0 s przerwy** między zapytaniami (konfigurowalne: `--przerwa`, min 1.0s)
 - **retry z backoffem** przy HTTP 429/503 (2s, 4s, 8s + Retry-After)
-- **limit requestów** (domyślnie 200, `--max-requestow 0` = bez limitu)
+- **limit requestów** (domyślnie 120, `--max-requestow 0` = bez limitu)
 - **limit gier na platformę** (domyślnie 40)
 - **`--gry`** — pobiera pojedyncze gry z archive.org (metadane, okładki)
 - **User-Agent** identyfikuje ROZDANIA (nie udaje przeglądarki)
@@ -71,11 +74,12 @@ Nie ma tu testów jednostkowych. I to jest świadome, z komentarzem w kodzie
 
 ROZDANIA jest „uprzejmym obywatelem” (polite citizen):
 - nie pobiera więcej niż potrzeba (limit + cache + deduplikacja),
-- czeka między requestami (1.2s domyślnie),
+- czeka między requestami (2.0s domyślnie),
 - ponawia z backoffem przy 429 (nie zalewa serwera),
 - szanuje `Retry-After` z nagłówka,
 - cache 24h — nie odpytuje tego samego dwa razy,
-- limit 200 requestów na uruchomienie (zabezpieczenie przed runaway).
+- stabilne klucze cache (ten sam query = ten sam plik cache),
+- limit 120 requestów na uruchomienie (zabezpieczenie przed runaway).
 
 Nie używamy `curl | bash`, nie scrapujemy HTML z Wayback Machine bez potrzeby.
 Metadata pobieramy z oficjalnego API archive.org (advancedsearch + metadata).

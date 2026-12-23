@@ -3,7 +3,8 @@ ROZDANIA - pobieranie. Uruchom:  ./pobierz.sh [--platformy ps1,ps2] [--darmowe]
 
 Limity (zostaja celowo, nie sa opcjonalne):
   - cache 24h, inaczej kazde uruchomienie odpytuje archiwum od nowa
-  - 1.2s przerwy miedzy zapytaniami do archive.org - za szybko = 429
+  - 2.0s przerwy miedzy zapytaniami do archive.org - za szybko = 429
+  - limit requestow na uruchomienie (domyslnie 120) - zabezpieczenie przed runaway
   - limit plikow na platforme (domyslnie 40 zbiorow) - 7000 zbiorow to
     tysiace requestow, niepotrzebnych do poprawnego dzialania
   - metadata/<id> tylko dla wybranych zbiorow, nie dla wszystkich
@@ -11,6 +12,7 @@ Limity (zostaja celowo, nie sa opcjonalne):
 KAZDE uruchomienie wypisuje liczby. Brak liczby = brak danych.
 """
 import argparse
+import hashlib
 import json
 import sys
 import time
@@ -30,16 +32,16 @@ CACHE.mkdir(parents=True, exist_ok=True)
 # Ile zbiorow sciagac na platforme. 40 to z sensem: archiwum ma ich tysiace,
 # ale 40 daje juz dzialajacy katalog bez 4000 requestow.
 DOMYSLNE_NA_PLATFORMĘ = 40
-PRZERWA = 1.2          # sekundy miedzy zapytaniami
+PRZERWA = 2.0          # sekundy miedzy zapytaniami (uprzejmie dla archive.org)
 CACHE_GODZIN = 24
 _REQUESTS = 0  # licznik realnych requestow (nie z cache)
-MAX_REQUESTS = 200
+MAX_REQUESTS = 120
 
 
 def _ua():
     return ("ROZDANIA/1.0 (retro game metadata; "
             "+https://github.com/twojlogin/ROZDANIA; "
-            "polite crawler, 1.2s delay, 24h cache)")
+            "polite crawler, 2.0s delay, 24h cache)")
 
 
 def pobierz_json(url, klucz_cache=None, przerwa=PRZERWA, proby=3):
@@ -115,7 +117,8 @@ def archiwum_dla_platformy(klucz, limit):
         brak = limit - len(znalezione)
         if brak <= 0:
             break
-        dane, _ = pobierz_json(_q(zap, limit * 3), f"ia_{klucz}_{abs(hash(zap)) % 9999}")
+        cache_id = "ia_" + klucz + "_" + hashlib.sha1(zap.encode("utf-8")).hexdigest()[:12]
+        dane, _ = pobierz_json(_q(zap, limit * 3), cache_id)
         if not dane:
             continue
         for d in dane.get("response", {}).get("docs", []):
@@ -246,6 +249,10 @@ def gry_dla_platformy(klucz, limit=60):
         if not zrodla.czy_gra_individualna(tytul, subject, bajty, d.get('year')):
             continue
         uzyte.add(ident)
+        opis = d.get("description") or ""
+        if isinstance(opis, list):
+            opis = " ".join(str(x) for x in opis)
+        opis = str(opis)
         znalezione[ident] = {
             "id": ident,
             "platforma": klucz,
@@ -253,7 +260,7 @@ def gry_dla_platformy(klucz, limit=60):
             "rok": _rok_z_tytulu(tytul) or _rok(d.get("year")),
             "gatunek": _gatunek(subject),
             "region": _region(tytul),
-            "opis": (d.get("description") or "")[:300],
+            "opis": opis[:300],
             "okladka": f"https://archive.org/services/img/{ident}",
             "pobrania": int(d.get("downloads") or 0),
             "adres": f"https://archive.org/details/{ident}",
@@ -356,7 +363,7 @@ def raport(con, w_police=True):
 
 
 def main():
-    global PRZERWA
+    global PRZERWA, MAX_REQUESTS
     ap = argparse.ArgumentParser(description="ROZDANIA - pobierz dane")
     ap.add_argument("--platformy", default="",
                     help="np. ps1,ps2,xbox360 (domyslnie wszystkie)")
@@ -373,8 +380,8 @@ def main():
                     help="gier na platforme (domyslnie 40)")
     ap.add_argument("--przerwa", type=float, default=PRZERWA,
                     help=f"sekundy miedzy requestami (domyslnie {PRZERWA}, min 1.0)")
-    ap.add_argument("--max-requestow", type=int, default=200,
-                    help="maks. requestow na uruchomienie (domyslnie 200, 0=bez limitu)")
+    ap.add_argument("--max-requestow", type=int, default=MAX_REQUESTS,
+                    help=f"maks. requestow na uruchomienie (domyslnie {MAX_REQUESTS}, 0=bez limitu)")
     a = ap.parse_args()
 
     PRZERWA = max(1.0, a.przerwa)

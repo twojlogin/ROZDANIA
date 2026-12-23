@@ -6,13 +6,14 @@ Nie ma zaleznosci poza standardowa biblioteka. Zero Flask, zero npm.
 import json
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import urlparse, parse_qs
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import baza
 import zrodla
 
 PORT = 8770
-KATALOG = __import__("pathlib").Path(__file__).resolve().parent
+KATALOG = Path(__file__).resolve().parent
 
 
 class Obsluga(BaseHTTPRequestHandler):
@@ -104,10 +105,13 @@ if __name__ == "__main__":
     n = baza.statystyki(con)
     con.close()
     print(f"  ROZDANIA -> http://127.0.0.1:{PORT}")
-    print(f"  baza: {n['pakiety_razem']} paczek, {n['darmowe_razem']} darmowych ofert")
-    if not n["pakiety_razem"] and not n["darmowe_razem"]:
+    print(f"  baza: {n.get('gry_razem',0)} gier, {n['pakiety_razem']} paczek, {n['darmowe_razem']} darmowych ofert")
+    if not n["pakiety_razem"] and not n["darmowe_razem"] and not n.get("gry_razem"):
         print("  baza pusta - najpierw ./pobierz.sh")
     try:
         HTTPServer(("127.0.0.1", PORT), Obsluga).serve_forever()
     except KeyboardInterrupt:
         print("\n  zatrzymane")
+    except OSError as e:
+        print(f"  ! nie da sie uruchomic serwera: {e}", file=sys.stderr)
+        sys.exit(1)

@@ -1,7 +1,8 @@
 """
 ROZDANIA - baza. Nowy plik, nowy schemat, zero migracji.
 
-Dwie tabele:
+Tabele:
+  gry      - pojedyncze gry (metadane z archive.org)
   pakiety  - paczki ROM-ow z archive.org (a NIE tytuly gier - patrz zrodla.py)
   darmowe  - publiczne promocje (giveaway), z oznaczonym stanem
 

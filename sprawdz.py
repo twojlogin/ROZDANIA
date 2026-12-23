@@ -16,6 +16,7 @@ To sprawdza cos innego:
 Kazdy punkt wypisuje liczby. Brak liczby = brak danych, nie = sukces.
 Uruchom:  ./sprawdz.py
 """
+import argparse
 import sqlite3
 import sys
 import time
@@ -31,8 +32,7 @@ zaliczone, odpadly = [], []
 
 
 def _ua():
-    return ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36")
+    return ("ROZDANIA/1.0 (data-check; polite, 1.0s delay)")
 
 
 def ok(nazwa, warunek, szczegol):
@@ -73,7 +73,7 @@ def url_echo_naprawde_istnieja(con, ile=6):
             kod = 0
         if kod != 200:
             zle.append(f"{r['id']} -> HTTP {kod}")
-        time.sleep(0.4)
+        time.sleep(1.0)
     return ok("URL-e archiwum odpowiadaja 200", not zle,
               f"- sprawdzono {len(rows)}, zlych: {len(zle)}"
               + (f" ({'; '.join(zle[:3])})" if zle else ""))
@@ -148,6 +148,11 @@ def puste_tytuly(con):
 
 
 def main():
+    ap = argparse.ArgumentParser(description="ROZDANIA - sprawdzenie danych")
+    ap.add_argument("--bez-http", action="store_true",
+                    help="pomija sprawdzanie URL-i przez HTTP (bez ruchu sieciowego)")
+    a = ap.parse_args()
+
     print("\n" + "=" * 66)
     print("  ROZDANIA - sprawdzenie na danych")
     print("=" * 66)
@@ -165,7 +170,10 @@ def main():
     pakiety_sa_w_bazie(con)
     pakiety_maja_rozmiar(con)
     platformy_sie_zgadzaja(con)
-    url_echo_naprawde_istnieja(con)
+    if a.bez_http:
+        print("  SKIP  URL-e archiwum odpowiadaja 200  - pominięto (--bez-http, bez ruchu sieciowego)")
+    else:
+        url_echo_naprawde_istnieja(con)
 
     print("\n  Darmowe oferty:")
     oferty_nie_sa_wszystkie_oznaczone_jako_darmowe(con)
