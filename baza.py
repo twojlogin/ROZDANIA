@@ -83,12 +83,36 @@ CREATE TABLE IF NOT EXISTS darmowe (
 CREATE INDEX IF NOT EXISTS idx_pakiety_platforma ON pakiety(platforma);
 CREATE INDEX IF NOT EXISTS idx_darmowe_stan       ON darmowe(stan);
 CREATE INDEX IF NOT EXISTS idx_darmowe_zrodlo     ON darmowe(zrodlo);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS pakiety_fts USING fts5(
+    tytul, opis, platforma,
+    content='pakiety', content_rowid='rowid'
+);
+
+CREATE TRIGGER IF NOT EXISTS pakiety_ai AFTER INSERT ON pakiety BEGIN
+    INSERT INTO pakiety_fts(rowid, tytul, opis, platforma)
+    VALUES (new.rowid, new.tytul, new.opis, new.platforma);
+END;
+CREATE TRIGGER IF NOT EXISTS pakiety_ad AFTER DELETE ON pakiety BEGIN
+    INSERT INTO pakiety_fts(pakiety_fts, rowid, tytul, opis, platforma)
+    VALUES ('delete', old.rowid, old.tytul, old.opis, old.platforma);
+END;
+CREATE TRIGGER IF NOT EXISTS pakiety_au AFTER UPDATE ON pakiety BEGIN
+    INSERT INTO pakiety_fts(pakiety_fts, rowid, tytul, opis, platforma)
+    VALUES ('delete', old.rowid, old.tytul, old.opis, old.platforma);
+    INSERT INTO pakiety_fts(rowid, tytul, opis, platforma)
+    VALUES (new.rowid, new.tytul, new.opis, new.platforma);
+END;
 """
 
 
 def przebuduj_fts(con):
-    """Przebudowuje indeks FTS5 z tabeli gry."""
+    """Przebudowuje indeksy FTS5 z tabel gry/pakietów."""
     con.execute("INSERT INTO gry_fts(gry_fts) VALUES ('rebuild')")
+    try:
+        con.execute("INSERT INTO pakiety_fts(pakiety_fts) VALUES ('rebuild')")
+    except Exception:
+        pass
     con.commit()
 
 
@@ -100,14 +124,21 @@ def polacz():
     con.execute("PRAGMA busy_timeout=30000")
     con.executescript(SCHEMAT)
     con.commit()
-    # auto-rebuild FTS if empty but gry has rows
-    try:
-        n_gry = con.execute("SELECT COUNT(*) FROM gry").fetchone()[0]
-        n_fts = con.execute("SELECT COUNT(*) FROM gry_fts").fetchone()[0]
-        if n_gry > 0 and n_fts == 0:
-            przebuduj_fts(con)
-    except Exception:
-        pass
+    # auto-rebuild FTS if source tables have rows but FTS index is missing.
+    # Uwaga: dla FTS5 content=... COUNT(*) zwraca wiersze contentu, więc
+    # sprawdzamy shadow tabelę *_idx, nie count().
+    for tabela, fts in (("gry", "gry_fts"), ("pakiety", "pakiety_fts")):
+        try:
+            n_src = con.execute(f"SELECT COUNT(*) FROM {tabela}").fetchone()[0]
+            if n_src <= 0:
+                continue
+            has_idx = con.execute(
+                f"SELECT 1 FROM {fts}_idx LIMIT 1").fetchone() is not None
+            if not has_idx:
+                con.execute(f"INSERT INTO {fts}({fts}) VALUES ('rebuild')")
+                con.commit()
+        except Exception:
+            pass
     return con
 
 

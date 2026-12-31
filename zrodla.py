@@ -81,6 +81,11 @@ PLATFORMY = {
         "zapytania": ["identifier:genesis* AND mediatype:software"],
         "rozszerzenia": (".md", ".gen", ".smd", ".bin", ".zip"),
     },
+    "software": {
+        "nazwa": "Archive.org Software (kolekcja)",
+        "zapytania": ["collection:software AND mediatype:software"],
+        "rozszerzenia": (".iso", ".img", ".zip", ".7z", ".exe", ".bin", ".chd", ".rom"),
+    },
 }
 
 # ---------------------------------------------------------------- archiwum.org
@@ -218,7 +223,7 @@ NIE_GRA_TYTUL = (
 MIN_BAJTY = 2 * 1024 * 1024
 
 
-def czy_zbior_jest_paczka_gier(tytul, bajty, platforma=None):
+def czy_zbior_jest_paczka_gier(tytul, bajty):
     """True gdy zbior wyglada na paczke gier.
 
     Odrzuca: smieci (trenerki, skanery), puste placeholdery, pelne listy

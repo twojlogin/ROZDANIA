@@ -94,7 +94,7 @@
       </div>
 
       <div class="controls">
-        <input id="q" type="search" placeholder="Szukaj tytułu / opisu..." />
+        <input id="q" type="search" placeholder="Szukaj lokalnie (tytuł/opis/platforma)..." />
         <select id="kategoria">
           <option value="">Wszystkie kategorie</option>
           <option value="gra">gra</option>
@@ -103,10 +103,11 @@
           <option value="ryzyko">ryzyko</option>
         </select>
         <select id="sort">
-          <option value="popular">Sort: popularność</option>
+          <option value="popular">Sort: popularność/rozmiar</option>
           <option value="size">Sort: rozmiar</option>
           <option value="year">Sort: rok</option>
           <option value="title">Sort: tytuł</option>
+          <option value="platform">Sort: platforma + tytuł</option>
         </select>
         <select id="limit">
           <option value="60">Pokaż 60</option>
@@ -115,6 +116,7 @@
           <option value="9999">Pokaż wszystko</option>
         </select>
       </div>
+      <div class="toolbar-note"><label style="cursor:pointer"><input type="checkbox" id="showRisk"> Pokaż też wpisy ryzykowne/narzędziowe (domyślnie ukryte w paczkach)</label></div>
 
       <div class="meta" id="meta">Ładowanie…</div>
       <div id="out"></div>
@@ -123,7 +125,7 @@
 </div>
 
 <script>
-const state = { tab:'gry', platforma:'', q:'', kategoria:'', sort:'popular', limit:60, data:{gry:[], pakiety:[], darmowe:[]}, summary:null };
+const state = { tab:'gry', platforma:'', q:'', kategoria:'', sort:'popular', limit:60, showRisk:false, data:{gry:[], pakiety:[], darmowe:[]}, summary:null };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeUrl = u => { try { const x = new URL(String(u||''), 'https://archive.org'); return /^https?:$/.test(x.protocol) ? x.href : '#'; } catch { return '#'; } };
@@ -160,24 +162,34 @@ function renderPlatforms() {
   const all = plats.reduce((a,k)=>a+counts[k],0);
   const btn = (key, label, count) => `<button class="plat ${state.platforma===key?'on':''}" data-p="${esc(key)}"><span>${esc(label)}</span><span class="c">${count}</span></button>`;
   $('platforms').innerHTML = btn('', 'Wszystkie', all) + plats.map(p => btn(p, p, counts[p])).join('') || '<div class="small">Brak danych dla tej zakładki.</div>';
-  $('platforms').querySelectorAll('.plat').forEach(b => b.onclick = () => { state.platforma = b.dataset.p; renderPlatforms(); render(); });
+  $('platforms').querySelectorAll('.plat').forEach(b => b.onclick = async () => {
+    state.platforma = b.dataset.p;
+    renderPlatforms();
+    if (state.tab === 'gry' || state.tab === 'pakiety') { $('meta').textContent = 'Ładowanie…'; await loadTab(state.tab, true); setStats(); renderPlatforms(); }
+    render();
+  });
 }
 
 function filtered() {
   let arr = [...(state.data[state.tab] || [])];
   if (state.platforma && state.tab !== 'darmowe') arr = arr.filter(x => x.platforma === state.platforma);
-  if (state.kategoria && state.tab === 'pakiety') arr = arr.filter(x => (x.kategoria||'paczka') === state.kategoria);
+  if (state.tab === 'pakiety') {
+    if (state.kategoria) arr = arr.filter(x => (x.kategoria||'paczka') === state.kategoria);
+    else if (!state.showRisk) arr = arr.filter(x => !['ryzyko','system_narzedzia'].includes(x.kategoria||'paczka'));
+  }
   if (state.q) {
     const q = state.q.toLowerCase();
     arr = arr.filter(x => JSON.stringify(x).toLowerCase().includes(q));
   }
   const byTitle = (a,b)=>String(a.tytul_czysty||a.tytul||'').localeCompare(String(b.tytul_czysty||b.tytul||''), 'pl');
+  const byPlatform = (a,b)=>String(a.platforma||'').localeCompare(String(b.platforma||''), 'pl') || byTitle(a,b);
   if (state.sort === 'title') arr.sort(byTitle);
-  if (state.sort === 'year') arr.sort((a,b)=>num(b.rok)-num(a.rok) || byTitle(a,b));
-  if (state.sort === 'size') arr.sort((a,b)=>num(b.bajty)-num(a.bajty) || byTitle(a,b));
+  if (state.sort === 'platform') arr.sort(byPlatform);
+  if (state.sort === 'year') arr.sort((a,b)=>num(b.rok)-num(a.rok) || byPlatform(a,b));
+  if (state.sort === 'size') arr.sort((a,b)=>num(b.bajty)-num(a.bajty) || byPlatform(a,b));
   if (state.sort === 'popular') {
-    if (state.tab === 'gry') arr.sort((a,b)=>num(b.pobrania)-num(a.pobrania) || byTitle(a,b));
-    else if (state.tab === 'pakiety') arr.sort((a,b)=>num(b.bajty)-num(a.bajty) || byTitle(a,b));
+    if (state.tab === 'gry') arr.sort((a,b)=>num(b.pobrania)-num(a.pobrania) || byPlatform(a,b));
+    else if (state.tab === 'pakiety') arr.sort((a,b)=>num(b.bajty)-num(a.bajty) || byPlatform(a,b));
     else arr.sort((a,b)=>String(a.stan||'').localeCompare(String(b.stan||'')) || byTitle(a,b));
   }
   return arr;
@@ -243,10 +255,21 @@ function render() {
   }).join('') + '</div>';
 }
 
-async function loadTab(tab) {
-  if (tab === 'gry' && !state.data.gry.length) state.data.gry = await getJson('/api/gry');
-  if (tab === 'pakiety' && !state.data.pakiety.length) state.data.pakiety = await getJson('/api/pakiety');
-  if (tab === 'darmowe' && !state.data.darmowe.length) state.data.darmowe = await getJson('/api/darmowe');
+async function loadTab(tab, force=false) {
+  const q = state.q.trim();
+  if (tab === 'gry') {
+    if (force || !state.data.gry.length || q || state.platforma) {
+      const url = '/api/gry?' + new URLSearchParams({ ...(state.platforma?{platforma:state.platforma}:{}), ...(q?{q}:{} ) }).toString();
+      state.data.gry = await getJson(url);
+    }
+  }
+  if (tab === 'pakiety') {
+    if (force || !state.data.pakiety.length || q || state.platforma) {
+      const url = '/api/pakiety?' + new URLSearchParams({ ...(state.platforma?{platforma:state.platforma}:{}), ...(q?{q}:{} ) }).toString();
+      state.data.pakiety = await getJson(url);
+    }
+  }
+  if (tab === 'darmowe' && (!state.data.darmowe.length || force)) state.data.darmowe = await getJson('/api/darmowe');
 }
 
 async function init() {
@@ -265,15 +288,30 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = async () => {
   state.tab = b.dataset.tab;
   state.platforma = '';
   $('kategoria').style.display = state.tab === 'pakiety' ? '' : 'none';
+  $('showRisk').closest('.toolbar-note').style.display = state.tab === 'pakiety' ? '' : 'none';
   $('sort').querySelector('[value="size"]').disabled = state.tab === 'darmowe';
-  await loadTab(state.tab);
+  await loadTab(state.tab, true);
   setStats(); renderPlatforms(); render();
 });
-$('q').oninput = e => { state.q = e.target.value; render(); };
+let qTimer = null;
+$('q').oninput = e => {
+  state.q = e.target.value;
+  clearTimeout(qTimer);
+  qTimer = setTimeout(async () => {
+    if (state.tab === 'gry' || state.tab === 'pakiety') {
+      $('meta').textContent = 'Szukam…';
+      try { await loadTab(state.tab, true); } catch(err) { $('meta').textContent = 'Błąd: ' + err.message; return; }
+      renderPlatforms();
+    }
+    render();
+  }, 250);
+};
 $('kategoria').onchange = e => { state.kategoria = e.target.value; render(); };
 $('sort').onchange = e => { state.sort = e.target.value; render(); };
 $('limit').onchange = e => { state.limit = Number(e.target.value); render(); };
+$('showRisk').onchange = e => { state.showRisk = e.target.checked; render(); };
 $('kategoria').style.display = 'none';
+$('showRisk').closest('.toolbar-note').style.display = 'none';
 init().catch(e => { $('meta').textContent = 'Błąd ładowania: ' + e.message; });
 </script>
 </body>

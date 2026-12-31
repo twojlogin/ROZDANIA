@@ -17,7 +17,6 @@ Kazdy punkt wypisuje liczby. Brak liczby = brak danych, nie = sukces.
 Uruchom:  ./sprawdz.py
 """
 import argparse
-import sqlite3
 import sys
 import time
 import urllib.error

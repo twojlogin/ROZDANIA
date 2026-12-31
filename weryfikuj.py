@@ -27,7 +27,6 @@ Uruchom:  ./weryfikuj.py [--limit 20] [--tylko-do-sprawdzenia]
 """
 import argparse
 import re
-import sqlite3
 import sys
 import time
 import urllib.error

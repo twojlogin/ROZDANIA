@@ -149,7 +149,7 @@ def archiwum_dla_platformy(klucz, limit):
             # trenerki, skanery i puste placeholdery - 0 bajtow, 5 plikow
             # z czego 4 to .txt.
             if not zrodla.czy_zbior_jest_paczka_gier(
-                    d.get("title") or ident, int(d.get("item_size") or 0), klucz):
+                    d.get("title") or ident, int(d.get("item_size") or 0)):
                 continue
             znalezione[ident] = {
                 "id": ident,
@@ -300,6 +300,69 @@ def _rok(y):
     return int(s) if s.isdigit() and len(s) == 4 else None
 
 
+def kolekcja_items(collection, klucz, limit=60, jako="gry"):
+    """Pobiera metadane wpisów z kolekcji archive.org (limitowane)."""
+    if jako == "gry":
+        fl = ["identifier", "title", "year", "subject", "downloads", "description"]
+    else:
+        fl = ["identifier", "title", "year", "item_size", "description"]
+    dane, _ = pobierz_json(
+        f"{zrodla.ARCHIWUM['api_szukaj']}?" + urllib.parse.urlencode({
+            "q": f"collection:{collection} AND mediatype:software",
+            "fl[]": fl,
+            "rows": max(limit * 3, limit), "output": "json"}, doseq=True),
+        f"col_{collection}_{jako}_{klucz}_{limit}")
+    if not dane:
+        return []
+    docs = dane.get("response", {}).get("docs", [])
+    out = []
+    seen = set()
+    for d in docs:
+        ident = d.get("identifier")
+        if not ident or ident in seen:
+            continue
+        seen.add(ident)
+        tytul = d.get("title") or ident
+        if jako == "gry":
+            subject = d.get("subject") or ""
+            if not zrodla.czy_gra_individualna(tytul, subject, int(d.get("item_size") or 0), d.get("year")):
+                # dla kuratorowanych kolekcji (consolelivingroom/*_library) dopuszczamy wpisy bez roku w nawiasie
+                if collection.endswith("_library") or collection == "consolelivingroom":
+                    pass
+                else:
+                    continue
+            opis = d.get("description") or ""
+            if isinstance(opis, list):
+                opis = " ".join(str(x) for x in opis)
+            out.append({
+                "id": ident,
+                "platforma": klucz,
+                "tytul": tytul,
+                "rok": _rok_z_tytulu(tytul) or _rok(d.get("year")),
+                "gatunek": _gatunek(subject),
+                "region": _region(tytul),
+                "opis": str(opis)[:300],
+                "okladka": f"https://archive.org/services/img/{ident}",
+                "pobrania": int(d.get("downloads") or 0),
+                "adres": f"https://archive.org/details/{ident}",
+                "pobrano": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            })
+        else:
+            out.append({
+                "id": ident,
+                "platforma": klucz,
+                "tytul": tytul,
+                "rok": _rok(d.get("year")),
+                "bajty": int(d.get("item_size") or 0),
+                "plikow": None,
+                "opis": zrodla.url_opis(ident),
+                "pobrano": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            })
+        if len(out) >= limit:
+            break
+    return out
+
+
 # ---------------------------------------------------------------- darmowe
 def _gamerpower():
     dane, _ = pobierz_json(
@@ -401,13 +464,22 @@ def main():
                     help=f"sekundy miedzy requestami (domyslnie {PRZERWA}, min 1.0)")
     ap.add_argument("--max-requestow", type=int, default=MAX_REQUESTS,
                     help=f"maks. requestow na uruchomienie (domyslnie {MAX_REQUESTS}, 0=bez limitu)")
+    ap.add_argument("--id", action="append", default=[],
+                    help="konkretny identyfikator archive.org do pobrania (metadane). Można podać kilka razy.")
+    ap.add_argument("--id-platforma", default="software",
+                    help="platforma/bucket dla --id (domyślnie: software)")
+    ap.add_argument("--kolekcja", action="append", default=[],
+                    help="identyfikator kolekcji archive.org do pobrania (np. sega_genesis_library). Limitowane.")
+    ap.add_argument("--kolekcja-jako", choices=["gry", "pakiety"], default="gry",
+                    help="jak zapisać wpisy z --kolekcja (domyślnie: gry)")
     a = ap.parse_args()
 
     PRZERWA = max(1.0, a.przerwa)
     MAX_REQUESTS = a.max_requestow
 
+    domyslne = [k for k in zrodla.PLATFORMY if k != "software"]
     klucze = ([k.strip() for k in a.platformy.split(",") if k.strip()]
-              or list(zrodla.PLATFORMY))
+              or domyslne)
     zle = [k for k in klucze if k not in zrodla.PLATFORMY]
     if zle:
         print(f"  ! nieznane platformy: {', '.join(zle)}")
@@ -415,6 +487,73 @@ def main():
         return 2
 
     con = baza.polacz()
+
+    if a.id:
+        plat = a.id_platforma.strip() or "software"
+        if plat not in zrodla.PLATFORMY:
+            print(f"  ! nieznana platforma dla --id: {plat}")
+            print(f"    dostepne: {', '.join(zrodla.PLATFORMY)}")
+            con.close()
+            return 2
+        print(f"\n  Import metadanych archive.org (konkretne ID): {len(a.id)}")
+        pak = []
+        for ident in a.id:
+            ident = ident.strip()
+            if not ident:
+                continue
+            dane, _ = pobierz_json(zrodla.ARCHIWUM["api_meta"].format(ident=ident), f"meta_{ident}")
+            if not dane:
+                print(f"     ! brak metadanych: {ident}")
+                continue
+            meta = dane.get("metadata") or {}
+            files = dane.get("files") or []
+            tytul = meta.get("title") or ident
+            rok = _rok(meta.get("year") or meta.get("publicdate"))
+            bajty = int(meta.get("item_size") or sum(int(f.get("size") or 0) for f in files if str(f.get("size","0")).isdigit()))
+            pak.append({
+                "id": ident,
+                "platforma": plat,
+                "tytul": tytul,
+                "rok": rok,
+                "bajty": bajty,
+                "plikow": len(files) if files else None,
+                "opis": zrodla.url_opis(ident),
+                "pobrano": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            })
+            print(f"     + {ident} -> {tytul[:60]}")
+        if pak:
+            baza.wstaw_pakiety(con, pak)
+            con.commit()
+            print(f"     zapisano: {len(pak)}")
+        raport(con, w_police=True)
+        print(f"\n  Requesty do archive.org: {_REQUESTS} (reszta z cache)")
+        con.close()
+        return 0
+
+    if a.kolekcja:
+        plat = ( [k.strip() for k in a.platformy.split(',') if k.strip()] or [a.id_platforma or 'software'] )[0]
+        if plat not in zrodla.PLATFORMY:
+            print(f"  ! nieznana platforma: {plat}")
+            con.close(); return 2
+        for kolekcja in a.kolekcja:
+            kolekcja = kolekcja.strip()
+            if not kolekcja:
+                continue
+            print(f"\n  Kolekcja archive.org: {kolekcja} -> {a.kolekcja_jako} ({zrodla.PLATFORMY[plat]['nazwa']})")
+            items = kolekcja_items(kolekcja, plat, limit=(a.limit_gier if a.kolekcja_jako=='gry' else a.limit), jako=a.kolekcja_jako)
+            if not items:
+                print("     brak wpisów")
+                continue
+            if a.kolekcja_jako == 'gry':
+                baza.wstaw_gry(con, items)
+            else:
+                baza.wstaw_pakiety(con, items)
+            con.commit()
+            print(f"     zapisano: {len(items)}")
+        raport(con, w_police=True)
+        print(f"\n  Requesty do archive.org: {_REQUESTS} (reszta z cache)")
+        con.close()
+        return 0
 
     pobierz_gry = a.gry or (not a.darmowe and not a.pakiety)
     pobierz_pakiety = a.pakiety

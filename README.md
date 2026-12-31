@@ -18,6 +18,7 @@ to jedno zadanie, sprawdzanie drugie, więc są dwa osobne programy.
 ./setup.sh        # sprawdza Pythona, stdlib, kompiluje pliki, tworzy dane/cache
 ./pobierz.sh      # domyślnie: pojedyncze gry (metadane) + darmowe oferty
 ./pobierz.sh --platformy nes,snes,ps1,ps2,n64  # gry z wybranych platform
+./pobierz.sh --platformy software --pakiety     # metadane z kolekcji archive.org/details/software (opcja, limitowana)
 ./pobierz.sh --pakiety  # duże paczki/archiwa ROM-ów (ostrożnie, dużo śmieci/ryzyka)
 ./sprawdz.sh      # kontrole na danych (w tym kilka żywych URL-i archive.org)
 ./sprawdz.sh --bez-http  # te same kontrole lokalne, bez ruchu sieciowego
@@ -39,6 +40,13 @@ Szybkie sprawdzenie środowiska: `./setup.sh`.
 - **Serwer tylko lokalnie.** UI działa na `127.0.0.1` (nie wystawiaj publicznie).
 - **Ochrona przed SSRF/prywatnymi adresami.** Skrypty HTTP blokują `localhost`, adresy prywatne/loopback/link-local, `file://` i podejrzane redirecty.
 - **Brak gwarancji.** Wpis w katalogu nie oznacza, że coś jest bezpieczne, kompletne, legalne do pobrania/użycia ani warte uwagi.
+
+## Wyszukiwarka / metadane lokalne
+
+- Po pobraniu metadane są lokalnie w SQLite (`dane/rozdania.db`).
+- Wyszukiwanie gier i paczek używa lokalnego FTS5 (szybkie, offline po pobraniu).
+- API: `/api/gry?q=...`, `/api/pakiety?q=...`, `/api/szukaj?q=...`.
+- Źródła można scalać (kolejne uruchomienia `pobierz.sh` łączą rekordy po ID).
 
 ## Katalog retro (awesome-retro)
 
@@ -110,6 +118,5 @@ zmieni.
 | `weryfikuj.py` | otwiera stronę każdej oferty, czyta treść |
 | `eksportuj.py` | eksport katalogu retro do Markdown (`katalog/`) |
 | `serwer.py` / `ui.html` | podgląd |
-| `srodowisko/` | skrypty pomocnicze środowiska |
 
 Baza i cache są generowane i **nie są w repo** (`.gitignore`).

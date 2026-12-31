@@ -42,8 +42,30 @@ class Obsluga(BaseHTTPRequestHandler):
             return self._json(w)
         if sciezka == "/api/pakiety":
             con = baza.polacz()
-            plat = (parse_qs(urlparse(self.path).query).get("platforma") or [None])[0]
-            if plat:
+            qs = parse_qs(urlparse(self.path).query)
+            plat = (qs.get("platforma") or [None])[0]
+            q = (qs.get("q") or [""])[0].strip()
+            if q:
+                sql = ("SELECT p.* FROM pakiety p JOIN pakiety_fts f ON p.rowid = f.rowid "
+                       "WHERE pakiety_fts MATCH ?")
+                params = [q]
+                if plat:
+                    sql += " AND p.platforma = ?"
+                    params.append(plat)
+                sql += " ORDER BY p.bajty DESC"
+                try:
+                    w = [dict(r) for r in con.execute(sql, params)]
+                except Exception:
+                    like = f"%{q.lower()}%"
+                    if plat:
+                        w = [dict(r) for r in con.execute(
+                            "SELECT * FROM pakiety WHERE platforma=? AND (lower(tytul) LIKE ? OR lower(opis) LIKE ?) ORDER BY bajty DESC",
+                            (plat, like, like))]
+                    else:
+                        w = [dict(r) for r in con.execute(
+                            "SELECT * FROM pakiety WHERE lower(tytul) LIKE ? OR lower(opis) LIKE ? ORDER BY platforma, bajty DESC",
+                            (like, like))]
+            elif plat:
                 w = [dict(r) for r in con.execute(
                     "SELECT * FROM pakiety WHERE platforma=? ORDER BY bajty DESC", (plat,))]
             else:
@@ -82,6 +104,34 @@ class Obsluga(BaseHTTPRequestHandler):
                     "SELECT * FROM gry ORDER BY platforma, pobrania DESC")]
             con.close()
             return self._json(w)
+        if sciezka == "/api/szukaj":
+            con = baza.polacz()
+            qs = parse_qs(urlparse(self.path).query)
+            q = (qs.get("q") or [""])[0].strip()
+            if not q:
+                con.close()
+                return self._json({"gry": [], "pakiety": [], "darmowe": []})
+            like = f"%{q.lower()}%"
+            try:
+                gry = [dict(r) for r in con.execute(
+                    "SELECT g.* FROM gry g JOIN gry_fts f ON g.rowid=f.rowid WHERE gry_fts MATCH ? ORDER BY g.pobrania DESC LIMIT 60", (q,))]
+            except Exception:
+                gry = [dict(r) for r in con.execute(
+                    "SELECT * FROM gry WHERE lower(tytul) LIKE ? ORDER BY pobrania DESC LIMIT 60", (like,))]
+            try:
+                pakiety = [dict(r) for r in con.execute(
+                    "SELECT p.* FROM pakiety p JOIN pakiety_fts f ON p.rowid=f.rowid WHERE pakiety_fts MATCH ? ORDER BY p.bajty DESC LIMIT 60", (q,))]
+            except Exception:
+                pakiety = [dict(r) for r in con.execute(
+                    "SELECT * FROM pakiety WHERE lower(tytul) LIKE ? OR lower(opis) LIKE ? ORDER BY bajty DESC LIMIT 60", (like, like))]
+            for r in pakiety:
+                r["kategoria"] = zrodla.klasyfikuj_wpis(r.get("tytul"), int(r.get("bajty") or 0))
+                r["tytul_czysty"] = zrodla.czysty_tytul(r.get("tytul"))
+            darmowe = [dict(r) for r in con.execute(
+                "SELECT zrodlo,tytul,adres,opis,stan FROM darmowe WHERE lower(tytul) LIKE ? OR lower(opis) LIKE ? ORDER BY stan, tytul LIMIT 60",
+                (like, like))]
+            con.close()
+            return self._json({"gry": gry, "pakiety": pakiety, "darmowe": darmowe})
         if sciezka == "/api/summary":
             con = baza.polacz()
             s = baza.statystyki(con)
