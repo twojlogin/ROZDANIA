@@ -76,6 +76,11 @@ PLATFORMY = {
         "zapytania": ["identifier:nes* AND mediatype:software"],
         "rozszerzenia": (".nes", ".fds", ".unf", ".zip"),
     },
+    "gba": {
+        "nazwa": "Game Boy Advance",
+        "zapytania": ["identifier:gba* AND mediatype:software"],
+        "rozszerzenia": (".gba", ".zip", ".7z"),
+    },
     "genesis": {
         "nazwa": "Mega Drive / Genesis",
         "zapytania": ["identifier:genesis* AND mediatype:software"],
